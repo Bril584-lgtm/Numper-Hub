@@ -13,7 +13,7 @@ import httpx
 import urllib.parse
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 
 from config import TMDB_API_KEY
 
@@ -311,7 +311,8 @@ def _rewrite_m3u8(content: str, base_url: str, explicit_ref: str = "") -> str:
     origin = f"{parsed_base.scheme}://{parsed_base.netloc}"
 
     qs = urllib.parse.parse_qs(parsed_base.query)
-    cdn_host = (qs.get("host", [""])[0] or "").rstrip("/")
+    is_storm = "vodvidl" in parsed_base.netloc or "storm.vodvidl" in base_url
+
     embedded_hdrs: dict = {}
     if "headers" in qs:
         try:
@@ -319,30 +320,31 @@ def _rewrite_m3u8(content: str, base_url: str, explicit_ref: str = "") -> str:
         except Exception:
             pass
 
-    ref_param = ""
-    if explicit_ref:
-        ref_param = "&ref=" + urllib.parse.quote(explicit_ref, safe="")
+    # Storm.vodvidl CDN validates Referer: vidlink.pro — the embedded ?headers= param
+    # points to megacloud.live which returns 403. Always use vidlink.pro for storm URLs.
+    if is_storm:
+        effective_ref = "https://vidlink.pro/"
+    elif explicit_ref:
+        effective_ref = explicit_ref
     elif embedded_hdrs.get("referer"):
-        ref_param = "&ref=" + urllib.parse.quote(embedded_hdrs["referer"], safe="")
+        effective_ref = embedded_hdrs["referer"]
+    else:
+        effective_ref = ""
 
-    if cdn_host:
-        # Derive direct CDN base dir: decode the path after /proxy/ on the storm URL
-        path_after_proxy = re.sub(r'^/proxy/?', '', parsed_base.path)
-        decoded_path = urllib.parse.unquote(path_after_proxy)
-        cdn_base_dir = cdn_host + "/" + decoded_path.rsplit("/", 1)[0] + "/"
+    ref_param = ("&ref=" + urllib.parse.quote(effective_ref, safe="")) if effective_ref else ""
+
+    if is_storm:
+        # Relative paths in storm M3U8s already include auth/headers/host query params.
+        # Resolve them back to full storm.vodvidl URLs — DON'T rewrite to vod2 CDN.
+        base_no_qs = base_url.split("?")[0]
+        base_dir = base_no_qs.rsplit("/", 1)[0] + "/"
 
         def _abs(uri: str) -> str:
             if uri.startswith("http"):
-                u = urllib.parse.urlparse(uri)
-                if "vodvidl" in u.netloc or "storm." in u.netloc:
-                    p = re.sub(r'^/proxy/?', '', u.path)
-                    return cdn_host + "/" + urllib.parse.unquote(p)
                 return uri
-            if uri.startswith("/proxy/"):
-                return cdn_host + "/" + urllib.parse.unquote(uri[len("/proxy/"):])
             if uri.startswith("/"):
-                return cdn_host + uri
-            return cdn_base_dir + uri
+                return f"{origin}{uri}"
+            return base_dir + uri
     else:
         base_dir = base_url.rsplit("/", 1)[0] + "/"
 
@@ -619,46 +621,56 @@ async def proxy(url: str = Query(...), ref: str = Query(default=""), request: Re
         use_referer = cdn_origin + "/"
         use_origin = cdn_origin
 
+    # Storm.vodvidl CDN validates Referer: vidlink.pro — override embedded headers for it.
+    is_storm = "vodvidl" in parsed.netloc or "storm.vodvidl" in url
+    if is_storm:
+        use_referer = "https://vidlink.pro/"
+        use_origin = "https://vidlink.pro"
+
     req_headers = {**_PROXY_HEADERS, "Origin": use_origin, "Referer": use_referer}
     if range_header:
         req_headers["Range"] = range_header
 
-    # If the URL is the storm.vodvidl.site reverse-proxy and has ?host=, go directly to the
-    # real CDN host — storm blocks server-side fetching but the underlying CDN does not.
-    # Keep rewrite_url separate so _rewrite_m3u8 can see the ?headers= referer hint.
     rewrite_url = url
-    if "storm.vodvidl" in url and qs.get("host"):
-        cdn_host_val = qs["host"][0].rstrip("/")
-        raw_path = re.sub(r'^/proxy/?', '', parsed.path)
-        direct_path = urllib.parse.unquote(raw_path)
-        url = f"{cdn_host_val}/{direct_path}"
-        # Carry ?headers= for _rewrite_m3u8 so it propagates the correct Referer
-        if qs.get("headers"):
-            rewrite_url = f"{url}?headers={urllib.parse.quote(qs['headers'][0], safe='')}"
-        else:
-            rewrite_url = url
-        print(f"[proxy] storm->CDN rewrite: {url[:80]}")
+    is_m3u8 = ".m3u8" in url.split("?")[0].lower()
 
     # Always use curl_cffi (Chrome TLS fingerprint) for all proxy fetches —
     # many CDNs block python-httpx's TLS handshake.
     from curl_cffi.requests import AsyncSession
-    async with AsyncSession(impersonate="chrome120") as s:
-        r = await s.get(url, headers=req_headers, allow_redirects=True, timeout=30)
-    print(f"[proxy] {r.status_code} ref={use_referer[:40]} {url[:60]}")
+
+    # Manifests are small text: buffer + rewrite child URLs to route back through us.
+    if is_m3u8:
+        async with AsyncSession(impersonate="chrome120") as s:
+            r = await s.get(url, headers=req_headers, allow_redirects=True, timeout=30)
+        print(f"[proxy] m3u8 {r.status_code} ref={use_referer[:40]} {url[:60]}")
+        resp_headers = {"Access-Control-Allow-Origin": "*", "Cache-Control": "no-cache"}
+        if r.status_code >= 400:
+            return Response(status_code=r.status_code, content=b"", headers=resp_headers)
+        effective_ref = embedded.get("referer") or ref
+        rewritten = _rewrite_m3u8(r.text, rewrite_url, explicit_ref=effective_ref)
+        return Response(content=rewritten, media_type="application/vnd.apple.mpegurl", headers=resp_headers)
+
+    # Video segments / mp4 files: STREAM the body — never buffer gigabytes into memory.
+    session = AsyncSession(impersonate="chrome120")
+    stream_cm = session.stream("GET", url, headers=req_headers, allow_redirects=True, timeout=None)
+    r = await stream_cm.__aenter__()
+    print(f"[proxy] stream {r.status_code} ref={use_referer[:40]} {url[:60]}")
+
     ctype = r.headers.get("content-type", "application/octet-stream")
     resp_headers = {"Access-Control-Allow-Origin": "*"}
     for h in ("content-range", "accept-ranges", "content-length"):
         if h in r.headers:
             resp_headers[h] = r.headers[h]
-    if ".m3u8" in url or "mpegurl" in ctype.lower():
-        if r.status_code >= 400:
-            return Response(status_code=r.status_code, content=b"", headers=resp_headers)
-        # Pass embedded referer so child segment/playlist URLs use the correct ref
-        effective_ref = embedded.get("referer") or ref
-        rewritten = _rewrite_m3u8(r.text, rewrite_url, explicit_ref=effective_ref)
-        resp_headers["Cache-Control"] = "no-cache"
-        return Response(content=rewritten, media_type="application/vnd.apple.mpegurl", headers=resp_headers)
-    return Response(content=r.content, status_code=r.status_code, media_type=ctype, headers=resp_headers)
+
+    async def _body():
+        try:
+            async for chunk in r.aiter_content():
+                yield chunk
+        finally:
+            await stream_cm.__aexit__(None, None, None)
+            await session.close()
+
+    return StreamingResponse(_body(), status_code=r.status_code, media_type=ctype, headers=resp_headers)
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@ import asyncio
 from .playwright_extractor import extract_stream
 
 _SOURCES = {
-    # ── Tier 1: confirmed working, fast CDNs ──────────────────────────────────
+    # ── Tier 1: confirmed working ─────────────────────────────────────────────
     "vidlink": {
         "movie": lambda i: f"https://vidlink.pro/movie/{i}",
         "tv": lambda i, s, e: f"https://vidlink.pro/tv/{i}/{s}/{e}",
@@ -11,35 +11,14 @@ _SOURCES = {
         "referer": "https://vidlink.pro/",
         "origin": "https://vidlink.pro",
     },
-    "vidsrc.cc": {
-        "movie": lambda i: f"https://vidsrc.cc/v2/embed/movie/{i}",
-        "tv": lambda i, s, e: f"https://vidsrc.cc/v2/embed/tv/{i}?season={s}&episode={e}",
-        "target": "speedsterwave",
+    "videasy": {
+        "movie": lambda i: f"https://player.videasy.net/movie/{i}",
+        "tv": lambda i, s, e: f"https://player.videasy.net/tv/{i}/{s}/{e}",
+        "target": "mooncarpet",
         "referer": "https://player.videasy.net/",
         "origin": "https://player.videasy.net",
     },
     # ── Tier 2: generally reliable ────────────────────────────────────────────
-    "vidsrc.to": {
-        "movie": lambda i: f"https://vidsrc.to/embed/movie/{i}",
-        "tv": lambda i, s, e: f"https://vidsrc.to/embed/tv/{i}/{s}/{e}",
-        "target": "",
-        "referer": "https://vidsrc.to/",
-        "origin": "https://vidsrc.to",
-    },
-    "embed.su": {
-        "movie": lambda i: f"https://embed.su/embed/movie/{i}",
-        "tv": lambda i, s, e: f"https://embed.su/embed/tv/{i}/{s}/{e}",
-        "target": "",
-        "referer": "https://embed.su/",
-        "origin": "https://embed.su",
-    },
-    "vidsrc.xyz": {
-        "movie": lambda i: f"https://vidsrc.xyz/embed/movie?tmdb={i}",
-        "tv": lambda i, s, e: f"https://vidsrc.xyz/embed/tv?tmdb={i}&season={s}&episode={e}",
-        "target": "",
-        "referer": "https://vidsrc.xyz/",
-        "origin": "https://vidsrc.xyz",
-    },
     "autoembed": {
         "movie": lambda i: f"https://autoembed.co/movie/tmdb/{i}",
         "tv": lambda i, s, e: f"https://autoembed.co/tv/tmdb/{i}-{s}-{e}",
@@ -47,56 +26,50 @@ _SOURCES = {
         "referer": "https://autoembed.co/",
         "origin": "https://autoembed.co",
     },
-    # ── Tier 3: hit-or-miss ───────────────────────────────────────────────────
-    "vidsrc.icu": {
-        "movie": lambda i: f"https://vidsrc.icu/embed/movie/{i}",
-        "tv": lambda i, s, e: f"https://vidsrc.icu/embed/tv/{i}/{s}/{e}",
+    "vidsrc.to": {
+        "movie": lambda i: f"https://vidsrc.to/embed/movie/{i}",
+        "tv": lambda i, s, e: f"https://vidsrc.to/embed/tv/{i}/{s}/{e}",
         "target": "",
-        "referer": "https://vidsrc.icu/",
-        "origin": "https://vidsrc.icu",
-    },
-    "2embed": {
-        "movie": lambda i: f"https://www.2embed.skin/movie/{i}",
-        "tv": lambda i, s, e: f"https://www.2embed.skin/tv/{i}/{s}/{e}",
-        "target": "vodvidl",
-        "referer": "https://www.2embed.skin/",
-        "origin": "https://www.2embed.skin",
-    },
-    "moviesapi": {
-        "movie": lambda i: f"https://moviesapi.club/movie/{i}",
-        "tv": lambda i, s, e: f"https://moviesapi.club/tv/{i}-{s}-{e}",
-        "target": "",
-        "referer": "https://moviesapi.club/",
-        "origin": "https://moviesapi.club",
-    },
-    "vidsrc.me": {
-        "movie": lambda i: f"https://vidsrc.me/embed/movie?tmdb={i}",
-        "tv": lambda i, s, e: f"https://vidsrc.me/embed/tv?tmdb={i}&season={s}&episode={e}",
-        "target": "",
-        "referer": "https://vidsrc.me/",
-        "origin": "https://vidsrc.me",
-    },
-    "superembed": {
-        "movie": lambda i: f"https://multiembed.mov/directstream.php?video_id={i}&tmdb=1",
-        "tv": lambda i, s, e: f"https://multiembed.mov/directstream.php?video_id={i}&tmdb=1&s={s}&e={e}",
-        "target": "",
-        "referer": "https://multiembed.mov/",
-        "origin": "https://multiembed.mov",
+        "referer": "https://vidsrc.to/",
+        "origin": "https://vidsrc.to",
     },
 }
 
-# Priority: T1 proven → T2 reliable → T3 fallbacks
+# Priority: T1 proven fast → T2 reliable fallbacks
 _PRIORITY = [
-    "vidlink", "vidsrc.cc",                          # T1 — confirmed fast
-    "vidsrc.to", "embed.su", "vidsrc.xyz", "autoembed",  # T2 — reliable
-    "vidsrc.icu", "2embed", "moviesapi", "vidsrc.me", "superembed",  # T3 — fallback
+    "vidlink", "videasy",       # T1 — confirmed working, fast CDNs
+    "autoembed", "vidsrc.to",   # T2 — reliable fallbacks
 ]
+
+
+async def _validate_stream(url: str, cfg: dict) -> bool:
+    """Confirm the extracted URL actually serves media before we hand it to the
+    player. Kills the race bug where a source (e.g. videasy) extracts fast but
+    returns a CDN URL that 403s and can never be proxied."""
+    from curl_cffi.requests import AsyncSession
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                      "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Referer": cfg["referer"],
+        "Origin": cfg["origin"],
+    }
+    is_hls = ".m3u8" in url.split("?")[0].lower()
+    try:
+        async with AsyncSession(impersonate="chrome120") as s:
+            if is_hls:
+                r = await s.get(url, headers=headers, allow_redirects=True, timeout=12)
+                return r.status_code < 400 and "#EXTM3U" in r.text[:200]
+            headers["Range"] = "bytes=0-1"
+            r = await s.get(url, headers=headers, allow_redirects=True, timeout=12)
+            return r.status_code in (200, 206)
+    except Exception:
+        return False
 
 
 async def _try_source(name: str, embed_url: str, cfg: dict) -> dict | None:
     try:
         stream = await extract_stream(embed_url, target_domain=cfg["target"])
-        if stream:
+        if stream and await _validate_stream(stream, cfg):
             return {
                 "url": stream,
                 "type": "hls" if ".m3u8" in stream else "mp4",

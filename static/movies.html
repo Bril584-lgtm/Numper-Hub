@@ -626,9 +626,21 @@ function loadPlayer(url, type, referer) {
     }
     tryLoad(url, false);
   } else {
-    video.src = url;
-    video.addEventListener('loadeddata', onReady, { once: true });
-    video.addEventListener('error', () => onFail('video error'), { once: true });
+    // Direct mp4 first (bcdn-style CDNs need no referer); on failure retry through
+    // the proxy, which can attach the referer that referer-gated CDNs require.
+    function tryMp4(src, isFallback) {
+      video.src = src;
+      video.oncanplay = onReady;
+      video.onerror = () => {
+        if (!isFallback) {
+          const ref = referer ? `&ref=${encodeURIComponent(referer)}` : '';
+          tryMp4(`/api/proxy?url=${encodeURIComponent(url)}${ref}`, true);
+        } else {
+          onFail('video error');
+        }
+      };
+    }
+    tryMp4(url, false);
   }
 }
 

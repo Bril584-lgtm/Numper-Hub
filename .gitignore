@@ -10,3 +10,8 @@ dist/
 build/
 .pytest_cache/
 history.json
+server_out.txt
+server_err.txt
+server_test_out.txt
+history.json
+__pycache__/
