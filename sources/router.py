@@ -42,7 +42,10 @@ async def search_all(query: str, dub: bool = False, nsfw: bool = False) -> list[
         animepahe.search(query, dub=dub),
         return_exceptions=True,
     )
-    merged = _merge(results_aa, results_hi, results_gogo, results_pahe)
+    # GogoAnime first: AllAnime's episode/stream API currently requires solving
+    # a captcha (see sources/allanime.py), so any title it "wins" by being first
+    # is a dead end. Put working sources ahead of it until that's resolved.
+    merged = _merge(results_gogo, results_aa, results_hi, results_pahe)
 
     # Fuzzy fallback: if few results, ask AniList for corrected title and retry
     if len(merged) < 3:

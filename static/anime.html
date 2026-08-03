@@ -882,11 +882,17 @@ async function pickSug(i) {
     if (!_allResults.length) { applyFilters(); return; }
     const norm = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
     const target = norm(item.title);
-    const best = _allResults.find(r => norm(r.title) === target) || _allResults[0];
+    const best = _allResults.find(r => norm(r.title) === target);
     _prevView = 'results';
     hide($('home-view'));
     document.querySelector('main').classList.remove('home-active');
-    await openAnime(best);
+    if (best) {
+      await openAnime(best);
+    } else {
+      // No exact match — don't guess at an unrelated title, show the list instead
+      show($('results-view'));
+      applyFilters();
+    }
   } catch(e) {
     loader.fail();
     doSearch();
