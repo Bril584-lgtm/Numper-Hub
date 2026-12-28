@@ -13,7 +13,7 @@ import httpx
 import urllib.parse
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 
 from config import TMDB_API_KEY
 
@@ -89,6 +89,13 @@ async def anime_page():
 @app.get("/music", response_class=HTMLResponse)
 async def music_page():
     return (STATIC / "music.html").read_text(encoding="utf-8")
+
+
+@app.get("/favicon.ico")
+async def favicon():
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#e50914"/>'
+           '<path d="M9 23V9l14 14V9" fill="none" stroke="#fff" stroke-width="3.5"/></svg>')
+    return Response(content=svg, media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
 
 
 # ─── Music ────────────────────────────────────────────────────────────────────
@@ -371,6 +378,8 @@ def _rewrite_m3u8(content: str, base_url: str, explicit_ref: str = "") -> str:
 
 _JIKAN_BASE = "https://api.jikan.moe/v4"
 _JIKAN_BATCH = 3
+_JIKAN_COOLDOWN = 600  # after an outage, go straight to AniList for 10 min
+_jikan_down_until = 0.0
 
 async def _jikan_page(c, lup, jpage, sfw=True):
     params = {"page": jpage, "limit": 25, "order_by": "popularity", "sort": "asc"}
@@ -379,8 +388,11 @@ async def _jikan_page(c, lup, jpage, sfw=True):
     try:
         r = await c.get(f"{_JIKAN_BASE}/anime", params=params)
         if r.status_code == 429: return {}
+        r.raise_for_status()
         return r.json()
-    except Exception: return {}
+    except Exception as e:
+        print(f"[jikan] page {jpage} failed: {e!r}")
+        return None
 
 @app.get("/api/anime/home")
 async def api_anime_home(nsfw: bool = False):
@@ -389,6 +401,7 @@ async def api_anime_home(nsfw: bool = False):
     if cached: return cached
     from sources.anilist_home import fetch_home_data
     data = await fetch_home_data(nsfw=nsfw)
+    if not data["trending"]: return data  # upstream hiccup: don't cache an empty page
     return _store(cache_key, data)
 
 @app.get("/api/anime/suggest")
@@ -410,13 +423,27 @@ async def api_anime_suggest(q: str = Query(..., min_length=1)):
     except Exception:
         return {"results": []}
 
+async def _anilist_browse(letter: str, page: int, nsfw: bool):
+    from sources.anime_browse import browse
+    try:
+        return await browse(letter, page, nsfw=nsfw)
+    except Exception as e:
+        print(f"[anime browse] {e!r}")
+        raise HTTPException(status_code=503, detail="Anime catalogue is unavailable right now")
+
 @app.get("/api/anime/browse")
 async def api_anime_browse(letter: str = Query(default="A"), page: int = Query(default=1, ge=1), nsfw: bool = False, dub: bool = False):
-    lup = letter.upper() if letter.upper().isalpha() else "#"
+    global _jikan_down_until
+    lup = letter[:1].upper() if letter[:1].isalpha() else "#"
+    if time.time() < _jikan_down_until:
+        return await _anilist_browse(lup, page, nsfw)
     jikan_start = (page - 1) * _JIKAN_BATCH + 1
     sfw = not nsfw
-    async with httpx.AsyncClient(timeout=20) as c:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(12, connect=3)) as c:
         pages_data = await asyncio.gather(*[_jikan_page(c, lup, jikan_start + i, sfw=sfw) for i in range(_JIKAN_BATCH)])
+    if all(d is None for d in pages_data):
+        _jikan_down_until = time.time() + _JIKAN_COOLDOWN
+        return await _anilist_browse(lup, page, nsfw)
     _ADULT = {"rx - hentai", "r+ - mild nudity"}
     results, has_next, total = [], False, 0
     for data in pages_data:
@@ -518,6 +545,13 @@ async def save_anime_history(body: dict):
 
 
 # ─── Hentai ───────────────────────────────────────────────────────────────────
+
+@app.exception_handler(httpx.TransportError)
+async def upstream_unreachable(request: Request, exc: httpx.TransportError):
+    """A third-party site being down is a 503 with a reason, not a crash."""
+    print(f"[upstream] {request.url.path}: {exc!r}")
+    return JSONResponse(status_code=503, content={"detail": "The site this section depends on is unreachable"})
+
 
 @app.get("/api/hentai/home")
 async def api_hentai_home():

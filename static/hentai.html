@@ -237,6 +237,7 @@ async function loadBrowse() {
   document.getElementById('browse-pagination').classList.remove('show');
   try {
     const res = await fetch(`${API}/api/hentai/browse?order=${_browseOrder}&page=${_browsePage}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     const items = data.results || [];
     grid.innerHTML = '';
@@ -270,8 +271,21 @@ document.getElementById('browse-prev').addEventListener('click', () => { if (_br
 document.getElementById('browse-next').addEventListener('click', () => { _browsePage++; loadBrowse(); });
 
 async function loadHome() {
-  const res = await fetch(`${API}/api/hentai/home`);
-  const data = await res.json();
+  let data;
+  try {
+    const res = await fetch(`${API}/api/hentai/home`);
+    data = await res.json();
+    if (!res.ok) throw new Error(data.detail);
+  } catch (e) {
+    document.getElementById('hero-title').textContent = 'Section unavailable';
+    document.getElementById('hero-play').style.display = 'none';
+    document.getElementById('hero-info').style.display = 'none';
+    const msg = document.createElement('div');
+    msg.style.cssText = 'text-align:center;padding:40px;color:var(--muted)';
+    msg.textContent = e.message || 'Failed to load. Try again.';
+    document.getElementById('rows').replaceChildren(msg);
+    return;
+  }
   _featured = data.featured || [];
   _heroIdx = 0;
   renderHero();

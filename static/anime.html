@@ -764,6 +764,7 @@ async function loadBrowse() {
   $('browse-pagination').classList.remove('show');
   try {
     const r = await fetch(`/api/anime/browse?letter=${encodeURIComponent(_browseLetter)}&page=${_browsePage}&nsfw=${nsfwMode}&dub=${dubMode}`);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const data = await r.json();
     grid.innerHTML = '';
     if (!data.results.length) {
@@ -794,7 +795,7 @@ async function loadBrowse() {
     _browseHasNext = data.has_next;
     const hasPrev = _browsePage > 1;
     if (_browseHasNext || hasPrev) {
-      const totalStr = data.total ? ` of ${data.total.toLocaleString()}` : '';
+      const totalStr = data.total ? ` · ${data.total.toLocaleString()} titles` : '';
       $('browse-page-info').textContent = `Page ${_browsePage}${totalStr}`;
       $('browse-prev').disabled = !hasPrev;
       $('browse-next').disabled = !_browseHasNext;
