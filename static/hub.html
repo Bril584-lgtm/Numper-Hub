@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Numper Hub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Sora:wght@700;800&display=swap">
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   :root {
@@ -160,6 +162,23 @@
     font-size: .78rem;
     letter-spacing: .04em;
   }
+
+  /* ═══ Numper theme (matches Numper Anime) ═══ */
+  :root { --bg: hsl(245 30% 6%); --surface: hsl(245 25% 10%); --border: hsl(245 18% 20%); --text: hsl(240 20% 96%); --muted: hsl(240 12% 68%); --purple: #fa8024; }
+  body { font-family: 'Manrope', 'Segoe UI', system-ui, sans-serif; }
+  .logo h1, .card-title { font-family: 'Sora', 'Segoe UI', system-ui, sans-serif; }
+  .logo h1 { font-size: clamp(2.2rem, 6vw, 3.2rem); background: none; color: var(--text); -webkit-text-fill-color: currentColor; letter-spacing: -.02em; }
+  .logo p { text-transform: none; letter-spacing: 0; }
+  .cards { gap: 16px; width: 100%; max-width: 1040px; }
+  .card, .card:hover { background: var(--surface); border-color: var(--border); box-shadow: none; transform: none; }
+  .card { flex: 1 1 280px; max-width: 336px; width: auto; border-radius: 12px; padding: 2rem 1.5rem; }
+  .card::before { display: none; }
+  .card-movies:hover { border-color: var(--red); } .card-spanish:hover { border-color: var(--amber); }
+  .card-anime:hover { border-color: var(--purple); } .card-hentai:hover { border-color: var(--pink); } .card-music:hover { border-color: var(--green); }
+  .card .card-title { color: var(--text); }
+  .card-cta { border-radius: 8px; padding: .65rem 1.6rem; font-family: inherit; margin-top: auto; }
+  .card-anime .card-cta { color: hsl(245 40% 7%); }
+  .card:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 </style>
 </head>
 <body>

@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Numper Hub — Anime</title>
   <script src="https://cdn.jsdelivr.net/npm/hls.js@latest/dist/hls.min.js"></script>
-  <style>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Sora:wght@700;800&display=swap">
+<style>
     :root {
       --bg: #0e0e12;
       --surface: #16161e;
@@ -343,7 +345,93 @@
     .cw-card .cw-info { padding: 8px; }
     .cw-card .cw-title { font-size: .78rem; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 3px; }
     .cw-card .cw-ep { font-size: .7rem; color: var(--muted); }
-  </style>
+  
+    /* ═══ Numper theme (matches Numper Anime) ═══ */
+    :root {
+      --bg: hsl(245 30% 6%); --surface: hsl(245 25% 10%); --raised: hsl(245 20% 17%);
+      --border: hsl(245 18% 20%); --accent: #fa8024; --accent2: #ff9a4d; --on-accent: hsl(245 40% 7%);
+      --text: hsl(240 20% 96%); --muted: hsl(240 12% 68%); --radius: 8px; --gutter: clamp(16px, 3vw, 40px);
+    }
+    html, body { font-family: 'Manrope', 'Segoe UI', system-ui, sans-serif; }
+    .brand, #hero-title, .section-title, #ep-title { font-family: 'Sora', 'Segoe UI', system-ui, sans-serif; }
+    button, input, select { font-family: inherit; }
+    :is(button, a, input, select, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    header { position: sticky; top: 0; z-index: 90; flex-wrap: wrap; gap: 12px 20px; padding: 12px var(--gutter); background: hsl(245 30% 6% / .92); backdrop-filter: blur(10px); }
+    #logo { width: 36px; height: 36px; }
+    .brand { font-size: 1.15rem; font-weight: 800; color: var(--text); }
+    .brand span { color: var(--accent); }
+    #search-bar { flex: 1; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 0; background: none; border: 0; min-width: 0; }
+    #search-wrap { flex: 1 1 220px; max-width: 420px; }
+    #search-input { padding: 9px 14px; font-size: .9rem; background: transparent; }
+    #search-btn { padding: 9px 18px; font-size: .875rem; color: var(--on-accent); }
+    #dub-toggle, #nsfw-toggle, #browse-btn, #filter-btn { padding: 9px 12px; font-size: .82rem; font-weight: 600; background: transparent; border-color: transparent; color: var(--muted); letter-spacing: 0; }
+    :is(#dub-toggle, #browse-btn, #filter-btn, #nsfw-toggle):hover { color: var(--text); }
+    :is(#dub-toggle, #browse-btn, #filter-btn).active { background: var(--raised); border-color: transparent; color: var(--accent); }
+    #filter-bar { padding: 12px var(--gutter); }
+
+    main { padding: 28px var(--gutter); overflow: visible; min-width: 0; }
+    #home-view { margin: 0; }
+    main:not(.home-active) #home-view { margin: -28px calc(var(--gutter) * -1) 0; }
+    #browse-view { padding: 0; scroll-margin-top: 80px; }
+    main.home-active #browse-view { padding: 0 var(--gutter) 32px; }
+
+    #hero { height: 60vh; min-height: 420px; background: var(--surface); }
+    #hero-gradient { background: linear-gradient(to top, hsl(245 30% 6%) 0%, hsl(245 30% 6% / .7) 45%, hsl(245 30% 6% / .1) 100%); }
+    #hero-content { left: var(--gutter); right: var(--gutter); bottom: 64px; max-width: 680px; }
+    #hero-label { letter-spacing: 0; text-transform: none; font-size: .85rem; }
+    #hero-title { font-size: clamp(1.8rem, 4.5vw, 3rem); letter-spacing: -.02em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    #hero-meta { color: var(--text); }
+    #hero-meta .hm-score, .hcp-score { color: var(--accent); }
+    #hero-synopsis { font-size: .95rem; color: hsl(240 20% 96% / .8); }
+    #hero-play, #hero-info { border-radius: var(--radius); padding: 12px 24px; }
+    #hero-play { background: var(--accent); color: var(--on-accent); }
+    #hero-play:hover { background: var(--accent2); }
+    #hero-info { background: var(--raised); color: var(--text); }
+    #hero-dots { left: var(--gutter); }
+    .hero-dot { width: 20px; height: 4px; border-radius: 4px; transition: width .2s, background .2s; }
+    .hero-dot.active { width: 40px; transform: none; }
+
+    .section-hdr { padding: 0 var(--gutter) 10px; }
+    .section-title { font-size: 1.2rem; }
+    .row-track { gap: 16px; padding: 8px var(--gutter) 20px; }
+    .row-arrow { background: hsl(245 20% 17% / .92); border-color: transparent; }
+    .row-arrow:hover { color: var(--on-accent); }
+
+    .home-card-wrap, .home-card { width: 168px; }
+    .home-card, .anime-card { position: relative; background: none; border: 0; border-radius: var(--radius); }
+    :is(.home-card, .anime-card) > img, .card-thumb-placeholder { border-radius: var(--radius); }
+    .home-card .card-label { padding: 8px 0 4px; font-size: .85rem; }
+    .home-card-panel { background: var(--surface); }
+    .hcp-synopsis { color: var(--muted); }
+    .hcp-play { color: var(--on-accent); }
+    #results-grid, #browse-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 24px 16px; }
+    .anime-card:hover { transform: none; }
+    .anime-card:hover .card-title, .home-card:hover .card-label { color: var(--accent); }
+    .anime-card .card-info { padding: 8px 0 0; }
+
+    .bl { min-width: 38px; padding: 8px 10px; background: transparent; color: var(--text); font-size: .85rem; }
+    :is(.bl, .tab, .prov-btn, .ep-btn, .genre-chip, .src-btn).active, .ep-btn.current { color: var(--on-accent); }
+    .cw-card { transition: border-color .2s; }
+    .cw-card-wrap:hover .cw-card { transform: none; box-shadow: none; }
+
+    #ep-header { align-items: flex-end; gap: 24px; margin-bottom: 24px; }
+    #ep-thumb { width: 140px; height: 210px; }
+    #ep-title { font-size: clamp(1.4rem, 3.5vw, 2.1rem); letter-spacing: -.02em; line-height: 1.15; }
+
+    @media (max-width: 760px) {
+      #search-bar { flex: 1 0 100%; justify-content: flex-start; }
+      #search-wrap { order: -2; flex: 1 1 60%; max-width: none; }
+      #search-btn { order: -1; }
+      #browse-view { scroll-margin-top: 160px; }
+      .row-arrow { display: none; }
+      .home-card-wrap, .home-card { width: 140px; }
+      #results-grid, #browse-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      #ep-thumb { width: 96px; height: 144px; }
+      #ep-header { gap: 16px; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; } }
+</style>
 </head>
 <body>
 <div id="app">
@@ -389,7 +477,6 @@
       <line x1="40" y1="30" x2="30.5" y2="30" stroke="#92400e" stroke-width="0.7"/>
     </svg>
     <div class="brand">Numper <span>Ani</span></div>
-  </header>
 
   <div id="search-bar">
     <div id="search-wrap">
@@ -402,6 +489,7 @@
     <button id="filter-btn">⚙ Filter</button>
     <button id="search-btn">Search</button>
   </div>
+  </header>
   <div id="filter-bar">
     <div class="filter-group">
       <span class="filter-label">Sort</span>
